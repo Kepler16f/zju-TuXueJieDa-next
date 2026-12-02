@@ -4334,14 +4334,8 @@
         },
         {
           "index": 9,
-          "title": "第 8 步",
-          "image": "assets/steps/56_9_09.webp",
-          "note": ""
-        },
-        {
-          "index": 10,
           "title": "最终答案",
-          "image": "assets/steps/56_9_10.webp",
+          "image": "assets/steps/56_9_09.webp",
           "note": ""
         }
       ],
@@ -6892,14 +6886,8 @@
         },
         {
           "index": 8,
-          "title": "第 7 步",
-          "image": "assets/steps/70_17_08.webp",
-          "note": ""
-        },
-        {
-          "index": 9,
           "title": "最终答案",
-          "image": "assets/steps/70_17_09.webp",
+          "image": "assets/steps/70_17_08.webp",
           "note": ""
         }
       ],

@@ -1254,27 +1254,40 @@ def extract_jieti_steps(
             }
         )
 
-    # Drop cleanup-only pause frames. A pause whose only visible change is a
-    # TINY erasure (author's white-out trim / a couple of guide strokes, e.g.
-    # jieP77_29 f14 trims arc segments, f29 erases bore guides) adds nothing
-    # but makes the step slider look like the previous step played backwards
-    # (用户："两步重复并且被倒放"). Large erase steps (擦构造线, thousands of
-    # pixels, e.g. jieP35_41) are genuine drafting steps and stay. Compare
-    # against the last KEPT step so the erasure carries into the next step.
+    # Drop pause frames that make the step slider go backwards. Two shapes
+    # (用户："解答完成却增加步骤、被倒放"):
+    #   1. tiny erase-only steps — the author's white-out trim between real
+    #      steps (jieP77_29 f14 trims arc segments);
+    #   2. wipe-and-replay frames — the author erases ALL drawn strokes so the
+    #      frame matches an EARLIER kept step, then redraws to the answer
+    #      (jieP56_9 f29 has only the base bitmap + buttons left; its render is
+    #      pixel-identical to f2, and the answer reappears on the next frame).
+    # A genuine large cleanup step (擦构造线, e.g. jieP35_41 erasing 4623 px of
+    # construction lines) keeps most of the drawing and does NOT match any
+    # earlier step — it stays. The final answer frame always stays.
     # Tabbed views stay untouched.
     if not is_tabbed:
         last_step = steps_raw[-1] if steps_raw else None
         kept_steps: list[dict[str, Any]] = []
+        kept_inks: list[np.ndarray] = []
         for st in steps_raw:
+            cur_a = np.asarray(st["image"], dtype=np.uint8)
+            cur_ink = (cur_a < 200).any(axis=2)
             if kept_steps:
                 prev_a = np.asarray(kept_steps[-1]["image"], dtype=np.uint8)
-                cur_a = np.asarray(st["image"], dtype=np.uint8)
                 prev_ink = (prev_a < 200).any(axis=2)
-                cur_ink = (cur_a < 200).any(axis=2)
                 added = int((cur_ink & ~prev_ink).sum())
                 removed = int((~cur_ink & prev_ink).sum())
+                identical_to_any_earlier = any(
+                    int((cur_ink != k).sum()) == 0 for k in kept_inks
+                )
                 if added == 0 and removed == 0:
-                    continue  # now identical to the last kept step
+                    continue  # identical to the last kept step
+                if identical_to_any_earlier and st is not last_step:
+                    # wipe-and-replay: content regressed to an earlier step
+                    if os.environ.get("EA_DEBUG_DROP"):
+                        print(f"  drop {th} f{st['frame']}: replay (added={added} removed={removed})")
+                    continue
                 if (
                     removed > 0
                     and added < 50
@@ -1282,9 +1295,10 @@ def extract_jieti_steps(
                     and st is not last_step  # the final answer always stays
                 ):
                     if os.environ.get("EA_DEBUG_DROP"):
-                        print(f"  drop {th} f{st['frame']}: added={added} removed={removed}")
+                        print(f"  drop {th} f{st['frame']}: tiny-erase (added={added} removed={removed})")
                     continue
             kept_steps.append(st)
+            kept_inks.append(cur_ink)
         steps_raw = kept_steps
 
     steps_dir = ASSETS_ROOT / "steps"
