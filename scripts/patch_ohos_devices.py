@@ -17,6 +17,14 @@ import sys
 
 TARGET_DEVICE_TYPES = ["phone", "tablet", "2in1"]
 TARGET_WINDOW_MODES = ["fullscreen", "split", "floating"]
+TARGET_ORIENTATION = "auto_rotation_unspecified"
+UI_MATERIAL_META = {
+    "name": "ohos.arkui.UIMaterial.state",
+    "value": "enable",
+}
+TARGET_COMPILE_SDK = "26.0.0"
+TARGET_SDK_VERSION = "26.0.0"
+TARGET_COMPATIBLE_SDK = "5.0.0(12)"
 
 
 def json5_to_json(text: str) -> str:
@@ -123,12 +131,53 @@ def patch_entry_module(root: str = ".") -> None:
     mod = data.setdefault("module", {})
     mod["deviceTypes"] = list(TARGET_DEVICE_TYPES)
 
+    # 开启系统沉浸光感材质（仅 entry 模块生效，需 targetSdkVersion >= 26.0.0）
+    metadata = list(mod.get("metadata", []))
+    found_material = False
+    for entry in metadata:
+        if isinstance(entry, dict) and entry.get("name") == UI_MATERIAL_META["name"]:
+            entry["value"] = UI_MATERIAL_META["value"]
+            found_material = True
+            break
+    if not found_material:
+        metadata.append(dict(UI_MATERIAL_META))
+    mod["metadata"] = metadata
+
     for ability in mod.get("abilities", []):
         if ability.get("name") == "EntryAbility":
             ability["supportWindowMode"] = list(TARGET_WINDOW_MODES)
+            ability["orientation"] = TARGET_ORIENTATION
 
     save_json(module_path, data)
-    print(f"deviceTypes -> {mod['deviceTypes']} in {module_path}")
+    print(f"deviceTypes -> {mod['deviceTypes']} + UIMaterial.state=enable in {module_path}")
+
+    # 根 build-profile.json5：确保 targetSdkVersion >= 26.0.0 以启用官方 UIMaterial / HdsTabs 沉浸光感
+    root_bp_path = os.path.join(root, "ohos", "build-profile.json5")
+    if os.path.isfile(root_bp_path):
+        root_bp = load_json5(root_bp_path)
+        products = root_bp.get("app", {}).get("products", [])
+        bp_changed = False
+        for prod in products:
+            if not isinstance(prod, dict):
+                continue
+            if prod.get("compileSdkVersion") != TARGET_COMPILE_SDK:
+                prod["compileSdkVersion"] = TARGET_COMPILE_SDK
+                bp_changed = True
+            if prod.get("targetSdkVersion") != TARGET_SDK_VERSION:
+                prod["targetSdkVersion"] = TARGET_SDK_VERSION
+                bp_changed = True
+            if prod.get("compatibleSdkVersion") != TARGET_COMPATIBLE_SDK:
+                prod["compatibleSdkVersion"] = TARGET_COMPATIBLE_SDK
+                bp_changed = True
+            if prod.get("runtimeOS") != "HarmonyOS":
+                prod["runtimeOS"] = "HarmonyOS"
+                bp_changed = True
+        if bp_changed:
+            save_json(root_bp_path, root_bp)
+            print(
+                f"build-profile SDK -> compile={TARGET_COMPILE_SDK}, "
+                f"target={TARGET_SDK_VERSION}, compatible={TARGET_COMPATIBLE_SDK} in {root_bp_path}"
+            )
 
     bp_path = os.path.join(root, "ohos", "entry", "build-profile.json5")
     if os.path.isfile(bp_path):

@@ -108,8 +108,20 @@ for p in string_files:
     print(f"label -> {TARGET_LABEL} in {p}")
 PY
 
-# 华为官方全端设备声明（手机 phone、平板 tablet、PC/二合一 2in1）及多窗口模式
+# 华为官方全端设备声明（手机 phone、平板 tablet、PC/二合一 2in1）、沉浸光感 metadata 及多窗口模式
 python3 scripts/patch_ohos_devices.py entry .
+
+# 注入原生 ArkTS 页面与 Ability（接入官方 @kit.UIDesignKit HdsTabs + hdsMaterial 沉浸光感与悬浮底栏/侧栏）
+if [ -f scripts/ohos_templates/EntryAbility.ets ]; then
+  mkdir -p ohos/entry/src/main/ets/entryability
+  cp scripts/ohos_templates/EntryAbility.ets ohos/entry/src/main/ets/entryability/EntryAbility.ets
+  echo "ohos EntryAbility.ets -> official UIMaterial channel installed"
+fi
+if [ -f scripts/ohos_templates/Index.ets ]; then
+  mkdir -p ohos/entry/src/main/ets/pages
+  cp scripts/ohos_templates/Index.ets ohos/entry/src/main/ets/pages/Index.ets
+  echo "ohos Index.ets -> official HdsTabs + hdsMaterial bar/rail installed"
+fi
 
 # 图标：AGC 审核要求「单层图」为 1024x1024、方角、无透明像素。
 # 使用 tools/app_icon_square_1024.png（RGB 无 alpha、方角铺满的品牌渐变底）

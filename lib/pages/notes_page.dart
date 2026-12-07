@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 
 import '../data/curriculum_repository.dart';
 import '../models/curriculum.dart';
@@ -85,162 +86,226 @@ class _NotesPageState extends State<NotesPage> {
               const SizedBox(width: 4),
             ],
           ),
-          body: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 760),
-              child: CustomScrollView(
-                slivers: [
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                    sliver: SliverToBoxAdapter(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              final isWide = constraints.maxWidth >= 760;
+              return Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: isWide ? 1120 : 760),
+                  child: CustomScrollView(
+                    slivers: [
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                        sliver: SliverToBoxAdapter(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Expanded(
-                                child: Text(
-                                  '收藏 ${repo.bookmarkedIds.length} · 便签 ${noted.length} · 合计 ${collected.length} 题',
-                                  style: theme.textTheme.labelLarge?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '收藏 ${repo.bookmarkedIds.length} · 便签 ${noted.length} · 合计 ${collected.length} 题',
+                                      style: theme.textTheme.labelLarge?.copyWith(
+                                        color: theme.colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              SegmentedButton<NotesView>(
+                                segments: const [
+                                  ButtonSegment(
+                                    value: NotesView.byProblem,
+                                    icon: Icon(Icons.library_books_outlined, size: 17),
+                                    label: Text('按题目'),
+                                  ),
+                                  ButtonSegment(
+                                    value: NotesView.byNote,
+                                    icon: Icon(Icons.sticky_note_2_outlined, size: 17),
+                                    label: Text('按便签'),
+                                  ),
+                                ],
+                                selected: {_view},
+                                onSelectionChanged: (selection) =>
+                                    setState(() => _view = selection.first),
+                              ),
+                              const SizedBox(height: 4),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (collected.isEmpty)
+                        const SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: _EmptyNotesHint(),
+                        )
+                      else if (_view == NotesView.byProblem)
+                        SliverPadding(
+                          padding: EdgeInsets.fromLTRB(
+                            16, 4, 16,
+                            math.max(24.0, bottomInset),
+                          ),
+                          sliver: (repo.notesViewStyle == 'card' && isWide)
+                              ? SliverMasonryGrid.extent(
+                                  maxCrossAxisExtent: 420,
+                                  mainAxisSpacing: 10,
+                                  crossAxisSpacing: 10,
+                                  childCount: collected.length,
+                                  itemBuilder: (context, index) {
+                                    final problem = collected[index];
+                                    final note = repo.noteFor(problem.id);
+                                    return _ProblemNoteCard(
+                                      problem: problem,
+                                      chapterTitle: curriculum
+                                          .chapterById(problem.chapterId)
+                                          .title,
+                                      bookmarked: repo.isBookmarked(problem.id),
+                                      done: repo.isCompleted(problem.id),
+                                      note: note,
+                                      onTap: () => _openProblem(curriculum, problem),
+                                      onToggleBookmark: () =>
+                                          repo.toggleBookmarked(problem.id),
+                                    );
+                                  },
+                                )
+                              : SliverList(
+                                  delegate: SliverChildBuilderDelegate(
+                                    (context, index) {
+                                      final problem = collected[index];
+                                      final note = repo.noteFor(problem.id);
+                                      if (repo.notesViewStyle == 'list') {
+                                        return _NoteProblemRow(
+                                          problem: problem,
+                                          chapterTitle: curriculum
+                                              .chapterById(problem.chapterId)
+                                              .title,
+                                          bookmarked: repo.isBookmarked(problem.id),
+                                          done: repo.isCompleted(problem.id),
+                                          hasNote: note.isNotEmpty,
+                                          onTap: () => _openProblem(curriculum, problem),
+                                          onToggleBookmark: () =>
+                                              repo.toggleBookmarked(problem.id),
+                                        );
+                                      }
+                                      return _ProblemNoteCard(
+                                        problem: problem,
+                                        chapterTitle: curriculum
+                                            .chapterById(problem.chapterId)
+                                            .title,
+                                        bookmarked: repo.isBookmarked(problem.id),
+                                        done: repo.isCompleted(problem.id),
+                                        note: note,
+                                        onTap: () => _openProblem(curriculum, problem),
+                                        onToggleBookmark: () =>
+                                            repo.toggleBookmarked(problem.id),
+                                      );
+                                    },
+                                    childCount: collected.length,
                                   ),
                                 ),
-                              ),
-                            ],
+                        )
+                      else if (noted.isEmpty)
+                        SliverPadding(
+                          padding: EdgeInsets.fromLTRB(
+                            16, 4, 16,
+                            math.max(24.0, bottomInset),
                           ),
-                          const SizedBox(height: 10),
-                          SegmentedButton<NotesView>(
-                            segments: const [
-                              ButtonSegment(
-                                value: NotesView.byProblem,
-                                icon: Icon(Icons.library_books_outlined, size: 17),
-                                label: Text('按题目'),
-                              ),
-                              ButtonSegment(
-                                value: NotesView.byNote,
-                                icon: Icon(Icons.sticky_note_2_outlined, size: 17),
-                                label: Text('按便签'),
-                              ),
-                            ],
-                            selected: {_view},
-                            onSelectionChanged: (selection) =>
-                                setState(() => _view = selection.first),
-                          ),
-                          const SizedBox(height: 4),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (collected.isEmpty)
-                    const SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: _EmptyNotesHint(),
-                    )
-                  else if (_view == NotesView.byProblem)
-                    SliverPadding(
-                      padding: EdgeInsets.fromLTRB(
-                        16, 4, 16,
-                        math.max(24.0, bottomInset),
-                      ),
-                      sliver: SliverList(
-                        delegate: SliverChildBuilderDelegate(
-                          (context, index) {
-                            final problem = collected[index];
-                            final note = repo.noteFor(problem.id);
-                            if (repo.notesViewStyle == 'list') {
-                              return _NoteProblemRow(
-                                problem: problem,
-                                chapterTitle:
-                                    curriculum.chapterById(problem.chapterId).title,
-                                bookmarked: repo.isBookmarked(problem.id),
-                                done: repo.isCompleted(problem.id),
-                                hasNote: note.isNotEmpty,
-                                onTap: () => _openProblem(curriculum, problem),
-                                onToggleBookmark: () =>
-                                    repo.toggleBookmarked(problem.id),
-                              );
-                            }
-                            return _ProblemNoteCard(
-                              problem: problem,
-                              chapterTitle:
-                                  curriculum.chapterById(problem.chapterId).title,
-                              bookmarked: repo.isBookmarked(problem.id),
-                              done: repo.isCompleted(problem.id),
-                              note: note,
-                              onTap: () => _openProblem(curriculum, problem),
-                              onToggleBookmark: () =>
-                                  repo.toggleBookmarked(problem.id),
-                            );
-                          },
-                          childCount: collected.length,
-                        ),
-                      ),
-                    )
-                  else if (noted.isEmpty)
-                    SliverPadding(
-                      padding: EdgeInsets.fromLTRB(
-                        16, 4, 16,
-                        math.max(24.0, bottomInset),
-                      ),
-                      sliver: SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: Center(
-                          child: Text(
-                            '还没有写过便签，打开题目后在右侧详情面板即可添加。',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                      ),
-                    )
-                  else
-                    SliverPadding(
-                      padding: EdgeInsets.fromLTRB(
-                        16, 4, 16,
-                        math.max(24.0, bottomInset),
-                      ),
-                      sliver: SliverList(
-                        delegate: SliverChildBuilderDelegate(
-                          (context, index) {
-                            final problem = noted[index];
-                            final note = repo.noteFor(problem.id);
-                            Future<void> onDelete() async {
-                              final messenger = ScaffoldMessenger.of(context);
-                              await repo.setNote(problem.id, '');
-                              messenger.showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                      '已删除 ${problem.displayLabel} 的便签'),
-                                  duration: const Duration(seconds: 1),
+                          sliver: SliverFillRemaining(
+                            hasScrollBody: false,
+                            child: Center(
+                              child: Text(
+                                '还没有写过便签，打开题目后在右侧详情面板即可添加。',
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
                                 ),
-                              );
-                            }
-                            if (repo.notesViewStyle == 'list') {
-                              return _NoteEntryRow(
-                                problem: problem,
-                                note: note,
-                                onTap: () => _openProblem(curriculum, problem),
-                                onDelete: onDelete,
-                              );
-                            }
-                            return _NoteCard(
-                              problem: problem,
-                              chapterTitle:
-                                  curriculum.chapterById(problem.chapterId).title,
-                              note: note,
-                              onTap: () => _openProblem(curriculum, problem),
-                              onDelete: onDelete,
-                            );
-                          },
-                          childCount: noted.length,
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                          ),
+                        )
+                      else
+                        SliverPadding(
+                          padding: EdgeInsets.fromLTRB(
+                            16, 4, 16,
+                            math.max(24.0, bottomInset),
+                          ),
+                          sliver: (repo.notesViewStyle == 'card' && isWide)
+                              ? SliverMasonryGrid.extent(
+                                  maxCrossAxisExtent: 420,
+                                  mainAxisSpacing: 10,
+                                  crossAxisSpacing: 10,
+                                  childCount: noted.length,
+                                  itemBuilder: (context, index) {
+                                    final problem = noted[index];
+                                    final note = repo.noteFor(problem.id);
+                                    Future<void> onDelete() async {
+                                      final messenger =
+                                          ScaffoldMessenger.of(context);
+                                      await repo.setNote(problem.id, '');
+                                      messenger.showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                              '已删除 ${problem.displayLabel} 的便签'),
+                                          duration: const Duration(seconds: 1),
+                                        ),
+                                      );
+                                    }
+                                    return _NoteCard(
+                                      problem: problem,
+                                      chapterTitle: curriculum
+                                          .chapterById(problem.chapterId)
+                                          .title,
+                                      note: note,
+                                      onTap: () => _openProblem(curriculum, problem),
+                                      onDelete: onDelete,
+                                    );
+                                  },
+                                )
+                              : SliverList(
+                                  delegate: SliverChildBuilderDelegate(
+                                    (context, index) {
+                                      final problem = noted[index];
+                                      final note = repo.noteFor(problem.id);
+                                      Future<void> onDelete() async {
+                                        final messenger =
+                                            ScaffoldMessenger.of(context);
+                                        await repo.setNote(problem.id, '');
+                                        messenger.showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                                '已删除 ${problem.displayLabel} 的便签'),
+                                            duration: const Duration(seconds: 1),
+                                          ),
+                                        );
+                                      }
+                                      if (repo.notesViewStyle == 'list') {
+                                        return _NoteEntryRow(
+                                          problem: problem,
+                                          note: note,
+                                          onTap: () => _openProblem(curriculum, problem),
+                                          onDelete: onDelete,
+                                        );
+                                      }
+                                      return _NoteCard(
+                                        problem: problem,
+                                        chapterTitle: curriculum
+                                            .chapterById(problem.chapterId)
+                                            .title,
+                                        note: note,
+                                        onTap: () => _openProblem(curriculum, problem),
+                                        onDelete: onDelete,
+                                      );
+                                    },
+                                    childCount: noted.length,
+                                  ),
+                                ),
                         ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
+                    ],
+                  ),
+                ),
+              );
+            },
           ),
         );
       },

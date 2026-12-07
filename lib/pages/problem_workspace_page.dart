@@ -39,7 +39,11 @@ class _ProblemWorkspacePageState extends State<ProblemWorkspacePage> {
   WorkspaceTab _tab = WorkspaceTab.jieti;
   int _stepIdx = 0;
   bool _peekingCompare = false;
-  bool _showNavSidebar = true;
+  /// User override for the left chapter nav sidebar. When null, defaults to
+  /// open on expanded screens (>= 1080, tablet landscape & 2in1/PC) and
+  /// collapsed on medium screens (600–1079, split-screen / small tablet /
+  /// landscape phone) so the blueprint canvas always stays wide and legible.
+  bool? _navSidebarOverride;
   bool _showDetailSidebar = true;
   bool _autoPlayingSteps = false;
   Timer? _autoPlayTimer;
@@ -179,11 +183,18 @@ class _ProblemWorkspacePageState extends State<ProblemWorkspacePage> {
             autofocus: true,
             child: LayoutBuilder(
               builder: (context, constraints) {
-                // Landscape phones get the two-pane workspace too (user:
-                // 横屏按横屏窗口适配，而不是竖屏布局旋转).
-                final isLandscape = constraints.maxWidth > constraints.maxHeight;
-                final isDesktop = constraints.maxWidth >= 960 ||
-                    (isLandscape && constraints.maxWidth >= 600);
+                // 3-tier Huawei HarmonyOS responsive breakpoints:
+                // - SM (< 600): single-pane + drawer + note sheet
+                // - MD (600..1079 — portrait tablet / split-screen / landscape phone):
+                //   2-pane by default (canvas + detail panel; nav collapsible)
+                // - LG (>= 1080 — tablet landscape & 2in1/PC): full 3-pane
+                final isWide = constraints.maxWidth >= 600;
+                final isExpanded = constraints.maxWidth >= 1080;
+                final showNavSidebar =
+                    isWide && (_navSidebarOverride ?? isExpanded);
+                final showDetailSidebar = isWide && _showDetailSidebar;
+                final navWidth = isExpanded ? 265.0 : 232.0;
+                final detailWidth = isExpanded ? 300.0 : 264.0;
                 // Below ~400 px five 48 px AppBar action buttons would leave
                 // the title row less than its own 本章题单 menu button wide
                 // (RenderFlex overflow); 上一题/下一题 relocate into the
@@ -192,7 +203,7 @@ class _ProblemWorkspacePageState extends State<ProblemWorkspacePage> {
 
                 return Scaffold(
                   key: _scaffoldKey,
-                  drawer: !isDesktop
+                  drawer: !isWide
                       ? Drawer(
                           child: _ProblemNavList(
                             chapterTitle: chapter.title,
@@ -215,7 +226,7 @@ class _ProblemWorkspacePageState extends State<ProblemWorkspacePage> {
                     ),
                     title: Row(
                       children: [
-                        if (!isDesktop)
+                        if (!isWide)
                           IconButton(
                             tooltip: '本章题单',
                             icon: const Icon(Icons.menu_rounded),
@@ -276,25 +287,27 @@ class _ProblemWorkspacePageState extends State<ProblemWorkspacePage> {
                         ),
                         onPressed: () => widget.repo.toggleCompleted(_problem.id),
                       ),
-                      if (isDesktop) ...[
+                      if (isWide) ...[
                         // NOTE: Icons.left_panel_close/open_rounded and
                         // right_panel_close/open_rounded are not yet shipped in
                         // this Flutter SDK's Icons; view_sidebar / chrome_reader_mode
                         // (filled = visible, outlined = hidden) are the closest
                         // available stand-ins.
                         IconButton(
-                          tooltip: _showNavSidebar ? '收起左侧题单栏' : '显示左侧题单栏',
+                          tooltip: showNavSidebar ? '收起左侧题单栏' : '显示左侧题单栏',
                           icon: Icon(
-                            _showNavSidebar
+                            showNavSidebar
                                 ? Icons.view_sidebar_rounded
                                 : Icons.view_sidebar_outlined,
                           ),
-                          onPressed: () => setState(() => _showNavSidebar = !_showNavSidebar),
+                          onPressed: () => setState(
+                            () => _navSidebarOverride = !showNavSidebar,
+                          ),
                         ),
                         IconButton(
-                          tooltip: _showDetailSidebar ? '收起右侧详情栏' : '显示右侧详情栏',
+                          tooltip: showDetailSidebar ? '收起右侧详情栏' : '显示右侧详情栏',
                           icon: Icon(
-                            _showDetailSidebar
+                            showDetailSidebar
                                 ? Icons.chrome_reader_mode_rounded
                                 : Icons.chrome_reader_mode_outlined,
                           ),
@@ -315,56 +328,60 @@ class _ProblemWorkspacePageState extends State<ProblemWorkspacePage> {
                       const SizedBox(width: 4),
                     ],
                   ),
-                  body: Row(
-                    children: [
-                      if (isDesktop && _showNavSidebar) ...[
-                        SizedBox(
-                          width: 265,
-                          child: _ProblemNavList(
-                            chapterTitle: chapter.title,
-                            problems: _chapterProblems,
-                            activeId: _problem.id,
-                            repo: widget.repo,
-                            onSelect: _selectProblem,
-                          ),
-                        ),
-                        const VerticalDivider(width: 1),
-                      ],
-                      Expanded(
-                        child: Column(
-                          children: [
-                            _buildToolbar(
-                              theme,
-                              showNavArrows: isCompact,
-                              hasPrev: hasPrev,
-                              hasNext: hasNext,
+                  body: SafeArea(
+                    top: false,
+                    bottom: false,
+                    child: Row(
+                      children: [
+                        if (showNavSidebar) ...[
+                          SizedBox(
+                            width: navWidth,
+                            child: _ProblemNavList(
+                              chapterTitle: chapter.title,
+                              problems: _chapterProblems,
+                              activeId: _problem.id,
+                              repo: widget.repo,
+                              onSelect: _selectProblem,
                             ),
-                            const Divider(height: 1),
-                            if (!isDesktop) _buildStatementBanner(theme),
-                            Expanded(child: _buildMainStage()),
-                            if (_effectiveTab == WorkspaceTab.jieti &&
-                                _problem.steps.length > 3)
-                              _buildJietiControls(theme),
-                          ],
-                        ),
-                      ),
-                      if (isDesktop && _showDetailSidebar) ...[
-                        const VerticalDivider(width: 1),
-                        SizedBox(
-                          width: 300,
-                          child: _ProblemDetailPanel(
-                            problem: _problem,
-                            activeStep: (_effectiveTab == WorkspaceTab.jieti &&
-                                    _stepIdx < _problem.steps.length)
-                                ? _problem.steps[_stepIdx]
-                                : null,
-                            repo: widget.repo,
-                            onCopy: _copyText,
-                            noteEditorInDialog: false,
+                          ),
+                          const VerticalDivider(width: 1),
+                        ],
+                        Expanded(
+                          child: Column(
+                            children: [
+                              _buildToolbar(
+                                theme,
+                                showNavArrows: isCompact,
+                                hasPrev: hasPrev,
+                                hasNext: hasNext,
+                              ),
+                              const Divider(height: 1),
+                              if (!showDetailSidebar) _buildStatementBanner(theme),
+                              Expanded(child: _buildMainStage()),
+                              if (_effectiveTab == WorkspaceTab.jieti &&
+                                  _problem.steps.length > 3)
+                                _buildJietiControls(theme),
+                            ],
                           ),
                         ),
+                        if (showDetailSidebar) ...[
+                          const VerticalDivider(width: 1),
+                          SizedBox(
+                            width: detailWidth,
+                            child: _ProblemDetailPanel(
+                              problem: _problem,
+                              activeStep: (_effectiveTab == WorkspaceTab.jieti &&
+                                      _stepIdx < _problem.steps.length)
+                                  ? _problem.steps[_stepIdx]
+                                  : null,
+                              repo: widget.repo,
+                              onCopy: _copyText,
+                              noteEditorInDialog: false,
+                            ),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 );
               },

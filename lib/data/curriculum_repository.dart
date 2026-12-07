@@ -23,6 +23,9 @@ class CurriculumRepository extends ChangeNotifier {
   static const _prefShowNotesTab = 'ui_show_notes_tab';
   static const _prefProblemViewStyle = 'ui_problem_view_style';
   static const _prefNotesViewStyle = 'ui_notes_view_style';
+  static const _prefBottomBarFloating = 'ui_bottom_bar_floating';
+  static const _prefBottomBarImmersiveLight = 'ui_bottom_bar_immersive_light';
+  static const _prefBottomBarMaterialLevel = 'ui_bottom_bar_material_level';
 
   Curriculum? _curriculum;
   bool _loading = true;
@@ -36,6 +39,10 @@ class CurriculumRepository extends ChangeNotifier {
   bool _closeToTray = true;
   bool _followSensor = true;
   bool _showNotesTab = false;
+  bool _bottomBarFloating = false;
+  bool _bottomBarImmersiveLight = false;
+  /// 沉浸光感材质强度档位：10=跟随系统(自适应)，0=精致，1=柔和，2=流畅。
+  int _bottomBarMaterialLevel = 10;
 
   /// Whether collection pages render rich cards ('card') or compact rows
   /// ('list'). The 题库 and 笔记 pages expose the same toggle feature but keep
@@ -53,6 +60,9 @@ class CurriculumRepository extends ChangeNotifier {
   bool get closeToTray => _closeToTray;
   bool get followSensor => _followSensor;
   bool get showNotesTab => _showNotesTab;
+  bool get bottomBarFloating => _bottomBarFloating;
+  bool get bottomBarImmersiveLight => _bottomBarImmersiveLight;
+  int get bottomBarMaterialLevel => _bottomBarMaterialLevel;
   String get problemViewStyle => _problemViewStyle;
   String get notesViewStyle => _notesViewStyle;
   int get noteCount => _notes.length;
@@ -86,6 +96,11 @@ class CurriculumRepository extends ChangeNotifier {
       _closeToTray = prefs.getBool(_prefCloseToTray) ?? true;
       _followSensor = prefs.getBool(_prefFollowSensor) ?? true;
       _showNotesTab = prefs.getBool(_prefShowNotesTab) ?? false;
+      _bottomBarFloating = prefs.getBool(_prefBottomBarFloating) ?? false;
+      _bottomBarImmersiveLight = _bottomBarFloating &&
+          (prefs.getBool(_prefBottomBarImmersiveLight) ?? false);
+      _bottomBarMaterialLevel =
+          _normalizeMaterialLevel(prefs.getInt(_prefBottomBarMaterialLevel));
       _problemViewStyle = _normalizeViewStyle(prefs.getString(_prefProblemViewStyle));
       _notesViewStyle = _normalizeViewStyle(prefs.getString(_prefNotesViewStyle));
       await _restoreThemeMode(prefs);
@@ -177,6 +192,48 @@ class CurriculumRepository extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_prefShowNotesTab, value);
   }
+
+  Future<void> setBottomBarFloating(bool value) async {
+    final nextImmersive = value ? _bottomBarImmersiveLight : false;
+    if (_bottomBarFloating == value &&
+        _bottomBarImmersiveLight == nextImmersive) {
+      return;
+    }
+    _bottomBarFloating = value;
+    _bottomBarImmersiveLight = nextImmersive;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_prefBottomBarFloating, value);
+    await prefs.setBool(_prefBottomBarImmersiveLight, nextImmersive);
+  }
+
+  Future<void> setBottomBarImmersiveLight(bool value) async {
+    final nextFloating = value ? true : _bottomBarFloating;
+    if (_bottomBarImmersiveLight == value &&
+        _bottomBarFloating == nextFloating) {
+      return;
+    }
+    _bottomBarFloating = nextFloating;
+    _bottomBarImmersiveLight = value;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_prefBottomBarFloating, nextFloating);
+    await prefs.setBool(_prefBottomBarImmersiveLight, value);
+  }
+
+  Future<void> setBottomBarMaterialLevel(int value) async {
+    final next = _normalizeMaterialLevel(value);
+    if (_bottomBarMaterialLevel == next) return;
+    _bottomBarMaterialLevel = next;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_prefBottomBarMaterialLevel, next);
+  }
+
+  static int _normalizeMaterialLevel(int? value) => switch (value) {
+        0 || 1 || 2 || 10 => value!,
+        _ => 10,
+      };
 
   Future<void> setProblemViewStyle(String value) =>
       _setViewStyle(_prefProblemViewStyle, value, (v) => _problemViewStyle = v);

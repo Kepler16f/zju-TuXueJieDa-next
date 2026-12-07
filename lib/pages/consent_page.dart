@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/consent_service.dart';
+import '../services/ohos_ui_channel.dart';
 
 /// 首次启动的全屏隐私授权页。
 ///
@@ -22,6 +24,12 @@ class ConsentPage extends StatefulWidget {
 class _ConsentPageState extends State<ConsentPage> {
   bool _checked = false;
   bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(OhosUiChannel.instance.setNavBarVisible(false));
+  }
 
   Future<void> _open(String url) async {
     final ok = await launchUrl(
@@ -53,12 +61,15 @@ class _ConsentPageState extends State<ConsentPage> {
     final theme = Theme.of(context);
     return Scaffold(
       body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 24, 20, 8),
-                children: [
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: Column(
+              children: [
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(20, 24, 20, 8),
+                    children: [
                   Row(
                     children: [
                       Container(
@@ -209,7 +220,9 @@ class _ConsentPageState extends State<ConsentPage> {
           ],
         ),
       ),
-    );
+    ),
+  ),
+);
   }
 }
 
