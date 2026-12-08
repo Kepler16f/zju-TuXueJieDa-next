@@ -43,14 +43,19 @@ class OhosUiChannel {
     });
   }
 
-  /// Syncs navigation bar appearance, tab layout, and official HarmonyOS
-  /// `hdsMaterial` level (`10=ADAPTIVE`, `0=EXQUISITE`, `1=GENTLE`, `2=SMOOTH`).
+  /// Syncs navigation bar appearance, dark/light theme mode, tab layout, and
+  /// official HarmonyOS `hdsMaterial` level (`10=ADAPTIVE`, `0=EXQUISITE`,
+  /// `1=GENTLE`, `2=SMOOTH`).
   Future<void> setNavBarConfig({
     required bool floating,
     required bool immersiveLight,
     required int materialLevel,
     required bool showNotesTab,
+    required String themeMode,
+    required bool isDark,
     required String primaryColorHex,
+    required String surfaceColorHex,
+    required String inactiveColorHex,
   }) async {
     if (!PlatformCaps.isOhos) return;
     try {
@@ -59,7 +64,11 @@ class OhosUiChannel {
         'immersiveLight': immersiveLight && floating,
         'materialLevel': materialLevel,
         'showNotesTab': showNotesTab,
+        'themeMode': themeMode,
+        'isDark': isDark,
         'primaryColorHex': primaryColorHex,
+        'surfaceColorHex': surfaceColorHex,
+        'inactiveColorHex': inactiveColorHex,
       });
     } on PlatformException catch (e) {
       debugPrint('OhosUiChannel.setNavBarConfig failed: $e');

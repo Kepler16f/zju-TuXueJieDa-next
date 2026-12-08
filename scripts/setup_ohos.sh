@@ -123,6 +123,20 @@ if [ -f scripts/ohos_templates/Index.ets ]; then
   echo "ohos Index.ets -> official HdsTabs + hdsMaterial bar/rail installed"
 fi
 
+# 提供 dark 限定词资源目录，确保鸿蒙系统识别应用支持深色模式（含 HdsTabs / UIMaterial 跟随系统切换）
+mkdir -p ohos/entry/src/main/resources/dark/element
+cat > ohos/entry/src/main/resources/dark/element/color.json <<'DARKCOLOR'
+{
+  "color": [
+    {
+      "name": "start_window_background",
+      "value": "#111318"
+    }
+  ]
+}
+DARKCOLOR
+echo "ohos dark resources -> ohos/entry/src/main/resources/dark/element/color.json"
+
 # 图标：AGC 审核要求「单层图」为 1024x1024、方角、无透明像素。
 # 使用 tools/app_icon_square_1024.png（RGB 无 alpha、方角铺满的品牌渐变底）
 # 以 1024x1024 覆盖 AppScope/app_icon.png 与 entry 各语言 media/icon.png。

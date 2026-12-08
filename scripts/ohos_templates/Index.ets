@@ -65,11 +65,14 @@ struct Index {
   /// 沉浸光感强度档位：10=跟随系统(ADAPTIVE) 0=精致 1=柔和 2=流畅
   @StorageLink('navBarMaterialLevel') navBarMaterialLevel: number = 10;
   @StorageLink('navShowNotesTab') navShowNotesTab: boolean = false;
-  @StorageLink('themePrimaryHex') themePrimaryHex: string = '#1F4E8C';
+  @StorageLink('navBarIsDark') navBarIsDark: boolean = false;
+  @StorageLink('themePrimaryHex') themePrimaryHex: string = '';
+  @StorageLink('themeSurfaceHex') themeSurfaceHex: string = '';
+  @StorageLink('themeInactiveHex') themeInactiveHex: string = '';
   @StorageLink('navBarHidden') navBarHidden: boolean = true;
   @StorageLink('navBarCurrentTab') @Watch('onCurrentTabChanged') navBarCurrentTab: number = 0;
 
-  @State private safeBottom: number = 24;
+  @State private safeBottom: number = 0;
   @State private safeTop: number = 36;
   @State private safeLeft: number = 0;
   @State private safeRight: number = 0;
@@ -131,7 +134,7 @@ struct Index {
       case 2:
         return 18;
       default:
-        return this.apiLevel >= MIN_API_FOR_SYSTEM_MATERIAL ? 38 : 28;
+        return this.apiLevel >= MIN_API_FOR_SYSTEM_MATERIAL ? 36 : 26;
     }
   }
 
@@ -177,20 +180,62 @@ struct Index {
       this.apiLevel >= MIN_API_FOR_SYSTEM_MATERIAL;
   }
 
+  private dockedBottomInset(): number {
+    if (this.isSystemMultiWindow() || this.safeBottom <= 0) {
+      return 0;
+    }
+    // 紧凑底部避让：仅保留手势条所需的最小高度，避免底部出现过大空白。
+    return Math.min(this.safeBottom, 16);
+  }
+
+  private floatingBottomMargin(): number {
+    if (this.isSystemMultiWindow() || this.safeBottom <= 0) {
+      return 8;
+    }
+    return Math.min(this.safeBottom, 20) + 2;
+  }
+
   private activeTabColor(): ResourceColor {
-    return this.themePrimaryHex.length > 0
-      ? this.themePrimaryHex
-      : $r('sys.color.ohos_id_color_emphasize');
+    if (this.themePrimaryHex.length > 0) {
+      return this.themePrimaryHex;
+    }
+    return this.navBarIsDark ? '#A6C8FF' : '#1F4E8C';
+  }
+
+  private inactiveTabColor(): ResourceColor {
+    if (this.themeInactiveHex.length > 0) {
+      return this.themeInactiveHex;
+    }
+    return this.navBarIsDark ? '#A6ADBA' : '#5F6673';
+  }
+
+  private barSurfaceColor(): ResourceColor {
+    if (this.themeSurfaceHex.length > 0) {
+      return this.themeSurfaceHex;
+    }
+    return this.navBarIsDark ? '#1B1D24' : '#F3F5F9';
+  }
+
+  private dividerColor(): ResourceColor {
+    return this.navBarIsDark ? '#24FFFFFF' : '#16000000';
   }
 
   private activeTabPillBgColor(): ResourceColor {
     if (this.themePrimaryHex.length === 7 && this.themePrimaryHex.startsWith('#')) {
-      return `#24${this.themePrimaryHex.substring(1)}`;
+      return `#26${this.themePrimaryHex.substring(1)}`;
     }
     if (this.themePrimaryHex.length === 9 && this.themePrimaryHex.startsWith('#')) {
-      return `#24${this.themePrimaryHex.substring(3)}`;
+      return `#26${this.themePrimaryHex.substring(3)}`;
     }
-    return '#241F4E8C';
+    return this.navBarIsDark ? '#2EA6C8FF' : '#241F4E8C';
+  }
+
+  private glassBgColor(): ResourceColor {
+    return this.navBarIsDark ? '#66181A22' : '#40FFFFFF';
+  }
+
+  private glassBorderColor(): ResourceColor {
+    return this.navBarIsDark ? '#2EFFFFFF' : '#59FFFFFF';
   }
 
   private refreshWindowMetrics(win: window.Window): void {
@@ -219,7 +264,7 @@ struct Index {
       const l = Math.max(px2vp(sysArea.leftRect.width), px2vp(cutoutArea.leftRect.width));
       const r = Math.max(px2vp(sysArea.rightRect.width), px2vp(cutoutArea.rightRect.width));
       const inMulti = this.isSystemMultiWindow();
-      this.safeBottom = b > 0 ? b : (inMulti ? 0 : 24);
+      this.safeBottom = inMulti ? 0 : b;
       this.safeTop = t > 0 ? t : (inMulti ? 0 : 16);
       this.safeLeft = l;
       this.safeRight = r;
@@ -260,6 +305,7 @@ struct Index {
       }
     } catch (e) {
       hilog.warn(DOMAIN, TAG, `loadWindowInfo failed: ${JSON.stringify(e)}`);
+      this.safeBottom = 12;
     }
   }
 
@@ -281,17 +327,17 @@ struct Index {
   HdsBarItem(index: number) {
     Column() {
       SymbolGlyph(tabSymbol(index, this.navShowNotesTab))
-        .fontSize(22)
+        .fontSize(20)
         .fontColor([this.navBarCurrentTab === index
           ? this.activeTabColor()
-          : $r('sys.color.ohos_id_color_text_secondary')])
+          : this.inactiveTabColor()])
       Text(tabTitle(index, this.navShowNotesTab))
-        .fontSize(10.5)
+        .fontSize(10)
         .fontWeight(this.navBarCurrentTab === index ? FontWeight.Bold : FontWeight.Normal)
-        .margin({ top: 2 })
+        .margin({ top: 1.5 })
         .fontColor(this.navBarCurrentTab === index
           ? this.activeTabColor()
-          : $r('sys.color.ohos_id_color_text_secondary'))
+          : this.inactiveTabColor())
     }
     .width('100%')
     .justifyContent(FlexAlign.Center)
@@ -302,21 +348,21 @@ struct Index {
     Column() {
       Column() {
         SymbolGlyph(tabSymbol(index, this.navShowNotesTab))
-          .fontSize(22)
+          .fontSize(20)
           .fontColor([this.navBarCurrentTab === index
             ? this.activeTabColor()
-            : $r('sys.color.ohos_id_color_text_secondary')])
+            : this.inactiveTabColor()])
         Text(tabTitle(index, this.navShowNotesTab))
-          .fontSize(10.5)
+          .fontSize(10)
           .fontWeight(this.navBarCurrentTab === index ? FontWeight.Bold : FontWeight.Normal)
-          .margin({ top: 3 })
+          .margin({ top: 2 })
           .fontColor(this.navBarCurrentTab === index
             ? this.activeTabColor()
-            : $r('sys.color.ohos_id_color_text_secondary'))
+            : this.inactiveTabColor())
       }
-      .width(56)
-      .height(54)
-      .borderRadius(16)
+      .width(52)
+      .height(50)
+      .borderRadius(15)
       .justifyContent(FlexAlign.Center)
       .alignItems(HorizontalAlign.Center)
       .backgroundColor(this.navBarCurrentTab === index ? this.activeTabPillBgColor() : Color.Transparent)
@@ -331,17 +377,17 @@ struct Index {
   BottomBarItem(index: number) {
     Column() {
       SymbolGlyph(tabSymbol(index, this.navShowNotesTab))
-        .fontSize(this.navBarFloating ? 20 : 22)
+        .fontSize(this.navBarFloating ? 19 : 20)
         .fontColor([this.navBarCurrentTab === index
           ? this.activeTabColor()
-          : $r('sys.color.ohos_id_color_text_secondary')])
+          : this.inactiveTabColor()])
       Text(tabTitle(index, this.navShowNotesTab))
-        .fontSize(this.navBarFloating ? 9.5 : 10.5)
+        .fontSize(this.navBarFloating ? 9.5 : 10)
         .fontWeight(this.navBarCurrentTab === index ? FontWeight.Bold : FontWeight.Normal)
-        .margin({ top: this.navBarFloating ? 1 : 2 })
+        .margin({ top: 1.5 })
         .fontColor(this.navBarCurrentTab === index
           ? this.activeTabColor()
-          : $r('sys.color.ohos_id_color_text_secondary'))
+          : this.inactiveTabColor())
     }
     .layoutWeight(1)
     .height('100%')
@@ -359,7 +405,7 @@ struct Index {
         TabContent() {
         }
         .tabBar(this.HdsSideBarItem(index))
-      }, (index: number) => `${this.navShowNotesTab}_${index}`)
+      }, (index: number) => `${this.navShowNotesTab}_${this.navBarIsDark}_${index}`)
     }
     .onTabBarClick((index: number) => {
       this.switchTab(index);
@@ -368,9 +414,9 @@ struct Index {
     .barOverlap(false)
     .barPosition(BarPosition.Start)
     .vertical(true)
-    .barWidth(this.navBarFloating ? 66 : 80)
+    .barWidth(this.navBarFloating ? 62 : 76)
     .backgroundColor(Color.Transparent)
-    .width(this.navBarFloating ? 66 : 80)
+    .width(this.navBarFloating ? 62 : 76)
     .height('100%')
   }
 
@@ -381,46 +427,47 @@ struct Index {
         Column() {
           this.SideRailNavigation()
         }
-        .width(66)
-        .height(this.navShowNotesTab ? 256 : 188)
+        .width(62)
+        .height(this.navShowNotesTab ? 236 : 172)
         .margin({ left: this.safeLeft + 7, right: 7 })
-        .padding({ top: 10, bottom: 10 })
-        .borderRadius(28)
+        .padding({ top: 8, bottom: 8 })
+        .borderRadius(26)
         .clip(true)
-        .backgroundColor(Color.Transparent)
+        .backgroundColor(this.glassBgColor())
         .backgroundEffect({
           radius: this.fallbackBlurRadius(),
-          saturation: 2.0,
-          brightness: 1.1
+          saturation: this.navBarIsDark ? 1.6 : 1.9,
+          brightness: this.navBarIsDark ? 0.85 : 1.08
         })
-        .border({ width: 0.5, color: '#26FFFFFF' })
-        .shadow({ radius: 18, color: '#1A000000', offsetX: 0, offsetY: 6 })
+        .border({ width: 0.5, color: this.glassBorderColor() })
+        .shadow({ radius: 18, color: this.navBarIsDark ? '#4D000000' : '#1A000000', offsetX: 0, offsetY: 6 })
       } else {
         Column() {
           this.SideRailNavigation()
         }
-        .width(66)
-        .height(this.navShowNotesTab ? 256 : 188)
+        .width(62)
+        .height(this.navShowNotesTab ? 236 : 172)
         .margin({ left: this.safeLeft + 7, right: 7 })
-        .padding({ top: 10, bottom: 10 })
-        .borderRadius(28)
+        .padding({ top: 8, bottom: 8 })
+        .borderRadius(26)
         .clip(true)
-        .backgroundColor($r('sys.color.ohos_id_color_bottom_tab_bg'))
-        .shadow({ radius: 18, color: '#1A000000', offsetX: 0, offsetY: 6 })
+        .backgroundColor(this.barSurfaceColor())
+        .border({ width: 0.5, color: this.dividerColor() })
+        .shadow({ radius: 16, color: this.navBarIsDark ? '#4D000000' : '#1A000000', offsetX: 0, offsetY: 6 })
       }
     } else {
       Column() {
         this.SideRailNavigation()
       }
-      .width(80 + this.safeLeft)
+      .width(76 + this.safeLeft)
       .height('100%')
       .padding({
         left: this.safeLeft,
-        top: Math.max(this.safeTop, 16) + 20,
-        bottom: Math.max(this.safeBottom, 16) + 20
+        top: Math.max(this.safeTop, 16) + 16,
+        bottom: Math.max(this.safeBottom, 16) + 16
       })
-      .backgroundColor($r('sys.color.ohos_id_color_bottom_tab_bg'))
-      .border({ width: { right: 0.5 }, color: '#1F808080' })
+      .backgroundColor(this.barSurfaceColor())
+      .border({ width: { right: 0.5 }, color: this.dividerColor() })
     }
   }
 
@@ -432,7 +479,7 @@ struct Index {
         TabContent() {
         }
         .tabBar(this.HdsBarItem(index))
-      }, (index: number) => `${this.navShowNotesTab}_${index}`)
+      }, (index: number) => `${this.navShowNotesTab}_${this.navBarIsDark}_${index}`)
     }
     .onTabBarClick((index: number) => {
       this.switchTab(index);
@@ -441,9 +488,9 @@ struct Index {
     .barOverlap(true)
     .barPosition(BarPosition.End)
     .vertical(false)
-    .barHeight(56)
+    .barHeight(50)
     .barFloatingStyle({
-      barBottomMargin: this.safeBottom + 8,
+      barBottomMargin: this.floatingBottomMargin(),
       adaptToHandedness: true,
       // 关闭默认浅灰蒙层，避免遮挡沉浸光感液态玻璃通透质感
       gradientMask: { maskColor: '#00000000', maskHeight: 1 },
@@ -462,22 +509,22 @@ struct Index {
     Row() {
       ForEach(this.tabIndices(), (index: number) => {
         this.BottomBarItem(index)
-      }, (index: number) => `${this.navShowNotesTab}_${index}`)
+      }, (index: number) => `${this.navShowNotesTab}_${this.navBarIsDark}_${index}`)
     }
-    .width('86%')
-    .constraintSize({ maxWidth: 380 })
-    .height(56)
-    .borderRadius(28)
+    .width('84%')
+    .constraintSize({ maxWidth: 360 })
+    .height(50)
+    .borderRadius(25)
     .clip(true)
-    .margin({ bottom: this.safeBottom + 8 })
-    .backgroundColor(Color.Transparent)
+    .margin({ bottom: this.floatingBottomMargin() })
+    .backgroundColor(this.glassBgColor())
     .backgroundEffect({
       radius: this.fallbackBlurRadius(),
-      saturation: 2.0,
-      brightness: 1.1
+      saturation: this.navBarIsDark ? 1.6 : 1.9,
+      brightness: this.navBarIsDark ? 0.85 : 1.08
     })
-    .border({ width: 0.5, color: '#26FFFFFF' })
-    .shadow({ radius: 20, color: '#1A000000', offsetX: 0, offsetY: 6 })
+    .border({ width: 0.5, color: this.glassBorderColor() })
+    .shadow({ radius: 18, color: this.navBarIsDark ? '#4D000000' : '#1A000000', offsetX: 0, offsetY: 6 })
   }
 
   build() {
@@ -507,27 +554,29 @@ struct Index {
             Row() {
               ForEach(this.tabIndices(), (index: number) => {
                 this.BottomBarItem(index)
-              }, (index: number) => `${this.navShowNotesTab}_${index}`)
+              }, (index: number) => `${this.navShowNotesTab}_${this.navBarIsDark}_${index}`)
             }
-            .width('86%')
-            .constraintSize({ maxWidth: 380 })
-            .height(56)
-            .borderRadius(28)
+            .width('84%')
+            .constraintSize({ maxWidth: 360 })
+            .height(50)
+            .borderRadius(25)
             .clip(true)
-            .margin({ bottom: this.safeBottom + 8 })
-            .backgroundColor($r('sys.color.ohos_id_color_bottom_tab_bg'))
-            .shadow({ radius: 16, color: '#1F000000', offsetX: 0, offsetY: 6 })
+            .margin({ bottom: this.floatingBottomMargin() })
+            .backgroundColor(this.barSurfaceColor())
+            .border({ width: 0.5, color: this.dividerColor() })
+            .shadow({ radius: 16, color: this.navBarIsDark ? '#4D000000' : '#1A000000', offsetX: 0, offsetY: 6 })
           }
         } else {
           Row() {
             ForEach(this.tabIndices(), (index: number) => {
               this.BottomBarItem(index)
-            }, (index: number) => `${this.navShowNotesTab}_${index}`)
+            }, (index: number) => `${this.navShowNotesTab}_${this.navBarIsDark}_${index}`)
           }
           .width('100%')
-          .height(56 + this.safeBottom)
-          .padding({ bottom: this.safeBottom })
-          .backgroundColor($r('sys.color.ohos_id_color_bottom_tab_bg'))
+          .height(48 + this.dockedBottomInset())
+          .padding({ bottom: this.dockedBottomInset() })
+          .backgroundColor(this.barSurfaceColor())
+          .border({ width: { top: 0.5 }, color: this.dividerColor() })
         }
       }
     }

@@ -43,8 +43,8 @@ class _AppShellState extends State<AppShell> {
   static const _sideRailBreakpoint = 600.0;
 
   /// Width reserved on the left for the HarmonyOS native `SideRailContainer`
-  /// (docked = 80vp, floating = 66vp + 7vp left + 7vp right = 80vp).
-  static const _ohosNativeRailWidth = 80.0;
+  /// (docked = 76vp, floating = 62vp + 7vp left + 7vp right = 76vp).
+  static const _ohosNativeRailWidth = 76.0;
 
   final UpdateService _updateService = UpdateService();
 
@@ -123,10 +123,15 @@ class _AppShellState extends State<AppShell> {
   void _syncOhosNativeBarIfNeeded(ThemeData theme, int clampedIndex) {
     if (!PlatformCaps.isOhos || widget.repo.isLoading) return;
     final repo = widget.repo;
+    final isDark = theme.brightness == Brightness.dark;
+    final themeMode = repo.themeMode.name;
     final primaryHex = _colorToHex(theme.colorScheme.primary);
+    final surfaceHex = _colorToHex(theme.colorScheme.surfaceContainer);
+    final inactiveHex = _colorToHex(theme.colorScheme.onSurfaceVariant);
     final key =
         '${repo.bottomBarFloating}|${repo.bottomBarImmersiveLight}|'
-        '${repo.bottomBarMaterialLevel}|${repo.showNotesTab}|$primaryHex';
+        '${repo.bottomBarMaterialLevel}|${repo.showNotesTab}|'
+        '$themeMode|$isDark|$primaryHex|$surfaceHex|$inactiveHex';
     if (key != _lastSyncedOhosConfigKey) {
       _lastSyncedOhosConfigKey = key;
       unawaited(
@@ -135,7 +140,11 @@ class _AppShellState extends State<AppShell> {
           immersiveLight: repo.bottomBarImmersiveLight,
           materialLevel: repo.bottomBarMaterialLevel,
           showNotesTab: repo.showNotesTab,
+          themeMode: themeMode,
+          isDark: isDark,
           primaryColorHex: primaryHex,
+          surfaceColorHex: surfaceHex,
+          inactiveColorHex: inactiveHex,
         ),
       );
       unawaited(OhosUiChannel.instance.setCurrentTab(clampedIndex));
@@ -284,9 +293,9 @@ class _AppShellState extends State<AppShell> {
               // Compact layout (< 600 logical px): bottom navigation bar.
               if (useNativeOhosBar) {
                 // Native HarmonyOS HdsTabs / docked bar overlays the bottom.
-                // Expose its height in MediaQuery.padding.bottom so pages
-                // scroll smoothly behind the glass bar and clear the bottom.
-                final nativeInset = floating ? 68.0 : 56.0;
+                // Expose its compact height in MediaQuery.padding.bottom so
+                // pages scroll smoothly behind the glass bar without excess gap.
+                final nativeInset = floating ? 58.0 : 48.0;
                 return Scaffold(
                   extendBody: true,
                   body: MediaQuery(
@@ -301,8 +310,8 @@ class _AppShellState extends State<AppShell> {
               }
 
               if (floating) {
-                const barHeight = 60.0;
-                const bottomMargin = 12.0;
+                const barHeight = 52.0;
+                const bottomMargin = 8.0;
                 final extraBottom = barHeight + bottomMargin + 6.0;
                 return Scaffold(
                   extendBody: true,
@@ -369,13 +378,12 @@ class _AppShellState extends State<AppShell> {
                 );
               }
 
-              // Standard docked Material 3 NavigationBar.
+              // Standard docked Material 3 NavigationBar (compact 56px height).
               return Scaffold(
                 extendBody: true,
                 body: IndexedStack(index: selectedIndex, children: pages),
                 bottomNavigationBar: NavigationBar(
-                  // M3 默认 80 偏高，压缩到 64 让底部更紧凑。
-                  height: 64,
+                  height: 56,
                   selectedIndex: selectedIndex,
                   onDestinationSelected: _onDestinationSelected,
                   destinations: destinations
@@ -510,11 +518,11 @@ class _FloatingBottomBar extends StatelessWidget {
         : theme.colorScheme.outlineVariant.withValues(alpha: 0.6);
 
     final barContent = Container(
-      height: 60,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      height: 52,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: bgColor,
-        borderRadius: BorderRadius.circular(30),
+        borderRadius: BorderRadius.circular(26),
         border: Border.all(color: borderColor, width: immersiveLight ? 1.0 : 0.8),
         gradient: immersiveLight
             ? LinearGradient(
@@ -547,7 +555,7 @@ class _FloatingBottomBar extends StatelessWidget {
         constraints: const BoxConstraints(maxWidth: 420),
         child: Container(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(30),
+            borderRadius: BorderRadius.circular(26),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: isDark ? 0.36 : 0.12),
@@ -557,7 +565,7 @@ class _FloatingBottomBar extends StatelessWidget {
             ],
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(30),
+            borderRadius: BorderRadius.circular(26),
             child: immersiveLight
                 ? BackdropFilter(
                     filter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
@@ -730,16 +738,16 @@ class _FloatingBarItem extends StatelessWidget {
             children: [
               Icon(
                 selected ? destination.selectedIcon : destination.icon,
-                size: 21,
+                size: 20,
                 color: selected ? activeColor : inactiveColor,
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: 1),
               Text(
                 destination.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 10.5,
+                  fontSize: 10,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   color: selected ? activeColor : inactiveColor,
                 ),

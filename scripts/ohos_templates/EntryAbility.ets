@@ -1,5 +1,6 @@
 import { FlutterAbility, FlutterEngine, MethodChannel, MethodCall, MethodResult } from '@ohos/flutter_ohos';
 import { GeneratedPluginRegistrant } from '../plugins/GeneratedPluginRegistrant';
+import { Configuration, ConfigurationConstant } from '@kit.AbilityKit';
 import hilog from '@ohos.hilog';
 import preferences from '@ohos.data.preferences';
 
@@ -43,40 +44,99 @@ export default class EntryAbility extends FlutterAbility {
     }
   }
 
+  onConfigurationUpdate(newConfig: Configuration): void {
+    super.onConfigurationUpdate(newConfig);
+    const mode = AppStorage.get<string>('navBarThemeMode') ?? 'system';
+    if (mode === 'system') {
+      const dark = newConfig.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+      const prevDark = AppStorage.get<boolean>('navBarIsDark') === true;
+      AppStorage.setOrCreate('navBarIsDark', dark);
+      if (dark !== prevDark) {
+        // Clear cached hexes so Index.ets immediately renders the matching dark/light
+        // fallback palette before Flutter's next frame sends exact M3 colors.
+        AppStorage.setOrCreate('themePrimaryHex', '');
+        AppStorage.setOrCreate('themeSurfaceHex', '');
+        AppStorage.setOrCreate('themeInactiveHex', '');
+      }
+      hilog.info(DOMAIN, TAG, `onConfigurationUpdate: follow system dark=${dark}`);
+    }
+  }
+
+  private applyAppColorMode(themeMode: string): void {
+    try {
+      const appContext = this.context.getApplicationContext();
+      if (themeMode === 'dark') {
+        appContext.setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_DARK);
+      } else if (themeMode === 'light') {
+        appContext.setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT);
+      } else {
+        appContext.setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET);
+      }
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, `applyAppColorMode(${themeMode}) failed: ${JSON.stringify(e)}`);
+    }
+  }
+
+  private isSystemDark(): boolean {
+    try {
+      return this.context.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+    } catch (_) {
+      return false;
+    }
+  }
+
   private async getUiPrefs(): Promise<preferences.Preferences> {
     return await preferences.getPreferences(this.context, PREFS_NAME);
   }
 
   private async initAppStorageFromPrefs(): Promise<void> {
+    const sysDark = this.isSystemDark();
     try {
       const prefs = await this.getUiPrefs();
       const floatingRaw = (await prefs.get('navBarFloating', '0')) as string;
       const immersiveRaw = (await prefs.get('navBarImmersiveLight', '0')) as string;
       const levelRaw = (await prefs.get('navBarMaterialLevel', 10)) as number;
       const showNotesRaw = (await prefs.get('navShowNotesTab', '0')) as string;
-      const primaryHexRaw = (await prefs.get('themePrimaryHex', '#1F4E8C')) as string;
+      const themeModeRaw = (await prefs.get('navBarThemeMode', 'system')) as string;
+      const primaryHexRaw = (await prefs.get('themePrimaryHex', '')) as string;
+      const surfaceHexRaw = (await prefs.get('themeSurfaceHex', '')) as string;
+      const inactiveHexRaw = (await prefs.get('themeInactiveHex', '')) as string;
 
       const floating = floatingRaw === '1';
       const immersiveLight = floating && immersiveRaw === '1';
       const materialLevel = typeof levelRaw === 'number' ? levelRaw : 10;
       const showNotesTab = showNotesRaw === '1';
-      const themePrimaryHex = typeof primaryHexRaw === 'string' ? primaryHexRaw : '#1F4E8C';
+      const themeMode = (themeModeRaw === 'dark' || themeModeRaw === 'light') ? themeModeRaw : 'system';
+      const isDark = themeMode === 'dark' ? true : (themeMode === 'light' ? false : sysDark);
+
+      this.applyAppColorMode(themeMode);
 
       AppStorage.setOrCreate('navBarFloating', floating);
       AppStorage.setOrCreate('navBarImmersiveLight', immersiveLight);
       AppStorage.setOrCreate('navBarMaterialLevel', materialLevel);
       AppStorage.setOrCreate('navShowNotesTab', showNotesTab);
-      AppStorage.setOrCreate('themePrimaryHex', themePrimaryHex);
+      AppStorage.setOrCreate('navBarThemeMode', themeMode);
+      AppStorage.setOrCreate('navBarIsDark', isDark);
+      // When following system, start with empty hex overrides so stale light/dark
+      // hexes from a previous launch never flash if system theme changed while closed.
+      AppStorage.setOrCreate('themePrimaryHex', themeMode === 'system' ? '' : (typeof primaryHexRaw === 'string' ? primaryHexRaw : ''));
+      AppStorage.setOrCreate('themeSurfaceHex', themeMode === 'system' ? '' : (typeof surfaceHexRaw === 'string' ? surfaceHexRaw : ''));
+      AppStorage.setOrCreate('themeInactiveHex', themeMode === 'system' ? '' : (typeof inactiveHexRaw === 'string' ? inactiveHexRaw : ''));
       AppStorage.setOrCreate('navBarCurrentTab', 0);
       // Hidden until Flutter finishes startup / consent check and reveals AppShell.
       AppStorage.setOrCreate('navBarHidden', true);
     } catch (e) {
       hilog.warn(DOMAIN, TAG, `initAppStorageFromPrefs failed: ${JSON.stringify(e)}`);
+      this.applyAppColorMode('system');
       AppStorage.setOrCreate('navBarFloating', false);
       AppStorage.setOrCreate('navBarImmersiveLight', false);
       AppStorage.setOrCreate('navBarMaterialLevel', 10);
       AppStorage.setOrCreate('navShowNotesTab', false);
-      AppStorage.setOrCreate('themePrimaryHex', '#1F4E8C');
+      AppStorage.setOrCreate('navBarThemeMode', 'system');
+      AppStorage.setOrCreate('navBarIsDark', sysDark);
+      AppStorage.setOrCreate('themePrimaryHex', '');
+      AppStorage.setOrCreate('themeSurfaceHex', '');
+      AppStorage.setOrCreate('themeInactiveHex', '');
       AppStorage.setOrCreate('navBarCurrentTab', 0);
       AppStorage.setOrCreate('navBarHidden', true);
     }
@@ -106,31 +166,44 @@ export default class EntryAbility extends FlutterAbility {
       const levelArg: Object = call.argument('materialLevel') as Object;
       const materialLevel = typeof levelArg === 'number' ? Math.floor(levelArg) : 10;
       const showNotesTab = call.argument('showNotesTab') === true;
+      const modeArg: Object = call.argument('themeMode') as Object;
+      const rawMode = typeof modeArg === 'string' ? modeArg : 'system';
+      const themeMode = (rawMode === 'dark' || rawMode === 'light') ? rawMode : 'system';
+      const isDark = call.argument('isDark') === true;
       const primaryArg: Object = call.argument('primaryColorHex') as Object;
       const primaryColorHex = typeof primaryArg === 'string' ? primaryArg : '';
+      const surfaceArg: Object = call.argument('surfaceColorHex') as Object;
+      const surfaceColorHex = typeof surfaceArg === 'string' ? surfaceArg : '';
+      const inactiveArg: Object = call.argument('inactiveColorHex') as Object;
+      const inactiveColorHex = typeof inactiveArg === 'string' ? inactiveArg : '';
+
+      this.applyAppColorMode(themeMode);
 
       AppStorage.setOrCreate('navBarFloating', floating);
       AppStorage.setOrCreate('navBarImmersiveLight', immersiveLight);
       AppStorage.setOrCreate('navBarMaterialLevel', materialLevel);
       AppStorage.setOrCreate('navShowNotesTab', showNotesTab);
-      if (primaryColorHex.length > 0) {
-        AppStorage.setOrCreate('themePrimaryHex', primaryColorHex);
-      }
+      AppStorage.setOrCreate('navBarThemeMode', themeMode);
+      AppStorage.setOrCreate('navBarIsDark', isDark);
+      AppStorage.setOrCreate('themePrimaryHex', primaryColorHex);
+      AppStorage.setOrCreate('themeSurfaceHex', surfaceColorHex);
+      AppStorage.setOrCreate('themeInactiveHex', inactiveColorHex);
 
       const prefs = await this.getUiPrefs();
       await prefs.put('navBarFloating', floating ? '1' : '0');
       await prefs.put('navBarImmersiveLight', immersiveLight ? '1' : '0');
       await prefs.put('navBarMaterialLevel', materialLevel);
       await prefs.put('navShowNotesTab', showNotesTab ? '1' : '0');
-      if (primaryColorHex.length > 0) {
-        await prefs.put('themePrimaryHex', primaryColorHex);
-      }
+      await prefs.put('navBarThemeMode', themeMode);
+      await prefs.put('themePrimaryHex', primaryColorHex);
+      await prefs.put('themeSurfaceHex', surfaceColorHex);
+      await prefs.put('themeInactiveHex', inactiveColorHex);
       await prefs.flush();
 
       hilog.info(
         DOMAIN,
         TAG,
-        `setNavBarConfig: floating=${floating}, immersive=${immersiveLight}, level=${materialLevel}, notes=${showNotesTab}`
+        `setNavBarConfig: floating=${floating}, immersive=${immersiveLight}, level=${materialLevel}, mode=${themeMode}, dark=${isDark}`
       );
       result.success(true);
     } catch (e) {
