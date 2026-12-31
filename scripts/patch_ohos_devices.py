@@ -24,7 +24,7 @@ UI_MATERIAL_META = {
 }
 TARGET_COMPILE_SDK = "26.0.0"
 TARGET_SDK_VERSION = "26.0.0"
-TARGET_COMPATIBLE_SDK = "5.0.0(12)"
+TARGET_COMPATIBLE_SDK = "26.0.0"
 
 
 def json5_to_json(text: str) -> str:

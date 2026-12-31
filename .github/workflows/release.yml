@@ -424,7 +424,7 @@ jobs:
           HAP=$(find ohos -name '*.hap' -type f | head -1)
           if [ -z "$HAP" ]; then echo "::error::no hap produced"; exit 1; fi
           mkdir -p signed
-          java -jar "$SIGN_JAR" sign-app -mode localSign -keyAlias tuxuejieda -keyPwd "$KS_PASS" -signAlg SHA256withECDSA -keystoreFile signing/ohos_release.p12 -keystorePwd "$KS_PASS" -appCertFile signing/chain.cer -profileFile signing/app.p7b -profileSigned 1 -compatibleVersion 12 -inFile "$HAP" -outFile signed/entry-default-signed.hap
+          java -jar "$SIGN_JAR" sign-app -mode localSign -keyAlias tuxuejieda -keyPwd "$KS_PASS" -signAlg SHA256withECDSA -keystoreFile signing/ohos_release.p12 -keystorePwd "$KS_PASS" -appCertFile signing/chain.cer -profileFile signing/app.p7b -profileSigned 1 -compatibleVersion 26 -inFile "$HAP" -outFile signed/entry-default-signed.hap
           java -jar "$SIGN_JAR" verify-app -inFile signed/entry-default-signed.hap -outCertChain signed/cert-chain.cer -outProfile signed/profile.p7b
           cp signed/entry-default-signed.hap "tuxuejieda-HarmonyOS-arm64-${{ inputs.version }}-release.hap"
           ls -la signed/
